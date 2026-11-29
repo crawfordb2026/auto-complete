@@ -4,7 +4,8 @@
     python train.py --n_layer 6 --run_name l6     # any Config field is a flag
     python train.py --overfit                     # sanity check: memorize one batch
 
-Outputs go to {out_dir}/{run_name}/: best.pt, history.json, summary.json.
+Outputs go to {out_dir}/{run_name}/: best.pt, history.json, summary.json, and
+(via evaluation.py) val/test perplexity in summary.json plus curves.png.
 """
 
 import argparse
@@ -254,3 +255,7 @@ if __name__ == "__main__":
     if cli.overfit:
         raise SystemExit(0 if overfit_one_batch(config, cli.overfit_steps) else 1)
     train(config)
+
+    from evaluation import finalize_run  # deferred: evaluation imports from this module
+
+    finalize_run(Path(config.out_dir) / config.run_name)
