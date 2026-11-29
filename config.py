@@ -36,6 +36,26 @@ class Config:
     # tends to help on a dataset this small
     tie_weights: bool = True
 
+    # optimization: AdamW, linear warmup then cosine decay from learning_rate to min_lr
+    learning_rate: float = 1e-3
+    min_lr: float = 1e-4
+    warmup_steps: int = 200
+    max_steps: int = 4000  # one epoch of train is ~558 steps at batch_size=32
+    weight_decay: float = 0.1  # applied to weight matrices only, not biases/LayerNorm
+    beta1: float = 0.9
+    beta2: float = 0.95
+    grad_clip: float = 1.0  # max global grad norm; 0 disables
+
+    # logging, eval, checkpoints
+    log_interval: int = 50
+    eval_interval: int = 250
+    # train loss is measured in eval mode on this many fixed batches (spread across the
+    # split) so it's directly comparable to val loss; val always uses the full split
+    eval_train_batches: int = 20
+    out_dir: str = "runs"
+    run_name: str = "baseline"
+    device: str = "auto"  # auto picks cuda > mps > cpu
+
     def __post_init__(self) -> None:
         if self.n_embd % self.n_head != 0:
             raise ValueError(f"n_embd ({self.n_embd}) must be divisible by n_head ({self.n_head})")

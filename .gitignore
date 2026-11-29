@@ -224,3 +224,6 @@ __marimo__/
 
 # tokenized dataset cache
 data/
+
+# training runs (checkpoints, logs)
+runs/
