@@ -17,12 +17,18 @@ class Config:
     # so the model sees text the way a user would type it. changing this changes the
     # token stream, so perplexity is only comparable between runs with the same value.
     detokenize: bool = True
+    # training stream: "wt2" plus optional extra sources joined with "+", each "name:size",
+    # e.g. "wt2+wt103:4M+fwedu:5M". see sources.py. validation/test are always WikiText-2.
+    train_data: str = "wt2"
 
     # batching
     block_size: int = 128  # context length; shared with the model's positional embeddings
     batch_size: int = 32
     num_workers: int = 0
     seed: int = 1337
+    # shift each training block by a random 0..block_size-1 tokens, so every epoch cuts
+    # the stream at different boundaries (cheap augmentation against memorization)
+    random_offsets: bool = False
 
     # model
     vocab_size: int = 50257  # GPT-2 BPE

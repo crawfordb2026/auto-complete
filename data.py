@@ -93,12 +93,27 @@ def load_tokens(cfg: Config, split: str) -> torch.Tensor:
     return torch.from_numpy(np.fromfile(path, dtype=np.uint16).astype(np.int64))
 
 
+def load_train_tokens(cfg: Config) -> torch.Tensor:
+    """The training stream described by cfg.train_data, e.g. "wt2+wt103:4M+fwedu:5M"."""
+    from sources import load_source_tokens, parse_size  # sources imports this module
+
+    parts = []
+    for spec in cfg.train_data.split("+"):
+        name, _, size = spec.partition(":")
+        if name == "wt2":
+            parts.append(load_tokens(cfg, "train"))
+        else:
+            parts.append(torch.from_numpy(load_source_tokens(cfg, name, parse_size(size)).astype(np.int64)))
+    return torch.cat(parts)
+
+
 class BlockDataset(Dataset):
     """Non-overlapping (input, target) blocks of length block_size, target shifted by one."""
 
-    def __init__(self, tokens: torch.Tensor, block_size: int) -> None:
+    def __init__(self, tokens: torch.Tensor, block_size: int, random_offsets: bool = False) -> None:
         self.tokens = tokens
         self.block_size = block_size
+        self.random_offsets = random_offsets
         # each block needs T+1 tokens; consecutive blocks share one boundary token.
         # the leftover tail (< T tokens) is dropped.
         self.n_blocks = (len(tokens) - 1) // block_size
@@ -108,14 +123,18 @@ class BlockDataset(Dataset):
 
     def __getitem__(self, i: int) -> tuple[torch.Tensor, torch.Tensor]:
         start = i * self.block_size
+        if self.random_offsets:
+            start += int(torch.randint(0, self.block_size, ()))
+            start = min(start, len(self.tokens) - self.block_size - 1)
         chunk = self.tokens[start : start + self.block_size + 1]
         return chunk[:-1], chunk[1:]
 
 
 def get_dataloader(cfg: Config, split: str) -> DataLoader:
     is_train = split == "train"
+    tokens = load_train_tokens(cfg) if is_train else load_tokens(cfg, split)
     return DataLoader(
-        BlockDataset(load_tokens(cfg, split), cfg.block_size),
+        BlockDataset(tokens, cfg.block_size, random_offsets=is_train and cfg.random_offsets),
         batch_size=cfg.batch_size,
         shuffle=is_train,
         # partial final batch is fine for eval (we average per token), but keep

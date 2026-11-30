@@ -18,3 +18,18 @@ For scale, the table below lists other models. Perplexity is only directly compa
 | Llama 3 8B / 70B | 2024 | 15T tokens | ~6.1 / ~2.9 token (Llama 3 tokenizer, 2048 context) |
 
 Sources: [GPT-2](https://openai.com/index/better-language-models/), [AWD-LSTM](https://arxiv.org/abs/1708.02182), [Llama 2 7B](https://arxiv.org/abs/2402.15319), [Llama 3 8B](https://arxiv.org/abs/2602.17681), [Llama 3 70B](https://arxiv.org/abs/2501.16385). Word-level figures for this baseline divide the same total loss by the number of words in the original WikiText split.
+
+## Progress log
+
+### 2026-11-29: more data vs. a better model
+
+Each run below got the same compute as the baseline: 16.4M training tokens processed, which takes about 25–45 minutes on an M4 MacBook Air. Every run was scored on the same WikiText-2 test set, and the extra data was checked so none of the test text leaked in. On data: adding 4M tokens of other Wikipedia articles (WikiText-103) cut test perplexity from 254 to 207. Adding web text after that made results worse: 237 with FineWeb-Edu and 261 with general FineWeb. With compute fixed, web pages take training time away from the Wikipedia-style text the test measures. Data that matches the test domain was what helped. Unrelated data hurt. On the model: more dropout hurt (270 at 0.2, 302 at 0.3), which showed the model was under-trained at this budget rather than over-fit. A 512-token context also hurt (288). Shifting block boundaries at random each pass and raising the learning rate each helped a little. The big win was a larger model (6 layers, 384-dim, 30M parameters), which scored 224. Rerunning the same config with a different seed changes the result by only about ±0.3, so these differences are real.
+
+Putting both together gives the 2×2 below. Better data alone gave −18%, the better model alone gave −12%, and both together gave −31% (175.5). That's slightly more than the two effects added up, because the bigger model benefits more from extra data. Validation loss was still falling at the last step of the best run, so more compute is probably the next thing to try. Full results are in [docs/results.md](docs/results.md).
+
+| test perplexity | baseline model (4 layers, 256-dim) | tuned model (6 layers, 384-dim, random offsets) |
+|---|---|---|
+| **WikiText-2 only** (2.3M tokens) | 254.3 | 223.9 |
+| **+ WikiText-103** (6.3M tokens) | 207.3 | **175.5** |
+
+![Test perplexity as training data is added](docs/data_scaling.png)

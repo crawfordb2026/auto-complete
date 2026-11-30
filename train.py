@@ -22,7 +22,7 @@ from torch import nn
 from torch.utils.data import DataLoader, Subset
 
 from config import Config
-from data import get_dataloader
+from data import BlockDataset, get_dataloader, load_tokens
 from model import GPT
 
 
@@ -110,8 +110,10 @@ def _forever(loader: DataLoader) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
         yield from loader
 
 
-def _train_eval_loader(cfg: Config, train_loader: DataLoader) -> DataLoader:
-    dataset = train_loader.dataset
+def _train_eval_loader(cfg: Config) -> DataLoader:
+    # always WikiText-2 train with fixed block boundaries: when extra sources are mixed
+    # in, this keeps "train loss" meaning the same thing (fit to WT2 train text) in every run
+    dataset = BlockDataset(load_tokens(cfg, "train"), cfg.block_size)
     n = min(len(dataset), cfg.eval_train_batches * cfg.batch_size)
     indices = torch.linspace(0, len(dataset) - 1, n).long().tolist()
     return DataLoader(Subset(dataset, indices), batch_size=cfg.batch_size)
@@ -126,14 +128,16 @@ def train(cfg: Config) -> dict:
 
     train_loader = get_dataloader(cfg, "train")
     val_loader = get_dataloader(cfg, "validation")
-    train_eval_loader = _train_eval_loader(cfg, train_loader)
+    train_eval_loader = _train_eval_loader(cfg)
+    train_tokens = len(train_loader.dataset.tokens)
 
     model = GPT(cfg).to(device)
     optimizer = configure_optimizer(model, cfg, device)
     tokens_per_step = cfg.batch_size * cfg.block_size
+    epochs = cfg.max_steps * tokens_per_step / train_tokens
     print(
         f"run={cfg.run_name} device={device} params={model.num_params():,} "
-        f"steps={cfg.max_steps} (~{cfg.max_steps / len(train_loader):.1f} epochs)"
+        f"train_data={cfg.train_data} ({train_tokens:,} tokens) steps={cfg.max_steps} (~{epochs:.1f} epochs)"
     )
 
     history: list[dict] = []
@@ -185,6 +189,8 @@ def train(cfg: Config) -> dict:
     summary = {
         "run_name": cfg.run_name,
         "params": model.num_params(),
+        "train_tokens": train_tokens,
+        "epochs": epochs,
         "best_val_loss": best_val,
         "best_val_ppl": math.exp(best_val),
         "best_step": best_step,
